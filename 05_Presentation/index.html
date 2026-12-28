@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gradient Facade</title>
+<meta name="claude:search" content="An animated explanation of a perforated facade whose circular openings change size around a movable attractor point. Step through how the wall is designed, then drag the point and adjust the openings yourself. A red wall with a diagonal grid of holes.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eceae6;--ink:#1b1a19;--muted:#66625d;--line:#c9c5be;--accent:#c4202a;--sky:#f6f3ec}
+@media (prefers-color-scheme:dark){:root{--bg:#141516;--ink:#eeece8;--muted:#a19d97;--line:#3a3b3d;--accent:#ff5a5f;--sky:#f3e6c4}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,26rem) minmax(0,1fr);gap:2rem;max-width:70rem;margin:0 auto;padding:1.5rem;min-height:100vh;align-items:center}
+h1{font-size:clamp(2rem,4vw,3rem);font-weight:800;line-height:1.02;letter-spacing:-.02em;margin:0 0 1.5rem}
+.count{color:var(--accent);font-weight:500;font-size:.9rem;margin:0}
+h2{font-size:1.35rem;margin:.2rem 0 .4rem}
+#text{margin:0;color:var(--muted);min-height:6.2em}
+.bar{display:flex;gap:.5rem;margin:1rem 0}
+button{font:inherit;font-weight:500;background:transparent;color:var(--ink);border:1px solid var(--line);padding:.45rem .9rem;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);min-width:6rem}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dots{display:flex;gap:4px;margin-bottom:1.5rem}
+.dots button{flex:1;height:6px;padding:0;border:0;background:var(--line)}
+.dots button.on{background:var(--accent)}
+fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:1rem 0 0}
+legend{padding:0 .5rem 0 0;font-weight:500}
+label{display:grid;grid-template-columns:8.5rem 1fr 4rem;gap:.6rem;align-items:center;font-size:.9rem;margin:.35rem 0}
+input[type=range]{width:100%;accent-color:var(--accent)}
+output{text-align:right;font-variant-numeric:tabular-nums}
+.check{display:flex;gap:.5rem}
+#note{font-size:.85rem;color:var(--muted);min-height:1.4em;margin:.5rem 0 0}
+.stage{display:flex;justify-content:center}
+canvas{width:100%;height:min(92vh,56rem);touch-action:none;display:block}
+@media (max-width:760px){main{grid-template-columns:minmax(0,1fr);padding:1rem}.stage{order:-1}canvas{height:62vh}}
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <h1>A facade shaped by one point</h1>
+    <p class="count" id="count"></p>
+    <h2 id="title"></h2>
+    <p id="text" aria-live="polite"></p>
+    <div class="bar">
+      <button id="prev">Back</button>
+      <button id="play" class="primary">Pause</button>
+      <button id="next">Next</button>
+    </div>
+    <div class="dots" id="dots"></div>
+    <fieldset>
+      <legend>Try it: drag the point on the wall</legend>
+      <label>Smallest opening <input type="range" id="rmin" min="50" max="500" step="10" value="70"><output></output></label>
+      <label>Largest opening <input type="range" id="rmax" min="50" max="500" step="10" value="330"><output></output></label>
+      <label>Hole spacing <input type="range" id="spacing" min="0.55" max="1.5" step="0.05" value="0.75"><output></output></label>
+      <label class="check"><input type="checkbox" id="invert">&nbsp;Small openings near the point</label>
+      <p id="note"></p>
+    </fieldset>
+  </section>
+  <div class="stage"><canvas id="wall" tabindex="0" aria-label="Facade elevation. Arrow keys move the attractor point."></canvas></div>
+</main>
+<script>
+const W = 12, H = 24, FRAME = 0.5, GAP = 0.04, OFFSET = 1.5;   // metres, as in the Grasshopper script
+const STEPS = [
+  ["The wall", "A single surface, 12 m wide and 24 m high. Everything that follows is drawn on it."],
+  ["A solid frame", "A border is kept free of openings. It gives the screen a crisp edge and somewhere to hold it."],
+  ["A diagonal grid", "Hole positions are set out at 45 degrees, so the eye reads diagonals instead of rows and columns."],
+  ["Even openings", "With every circle the same size, the wall is regular. It lets light through equally everywhere."],
+  ["One attractor point", "A point is placed just in front of the wall. Openings close to it grow, and those far away shrink."],
+  ["Moving the point", "Move the point and the whole gradient follows: more light low down, at mid height or at the top."],
+  ["Your turn", "Drag the point, change the opening sizes or the spacing, and find the version you prefer."]
+];
+const DURATION = [2.5, 2.5, 3.5, 3, 4.5, 8];
+const $ = id => document.getElementById(id);
+const canvas = $("wall"), ctx = canvas.getContext("2d");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+let step = 0, time = 0, playing = !still, holes = [], point = {x: 9, z: 16}, dragging = false, view;
+
+function makeGrid(spacing, rMax) {
+  const s = spacing / Math.SQRT2, inset = FRAME + rMax;
+  const spanX = W - 2 * inset, spanZ = H - 2 * inset;
+  const nx = Math.floor(spanX / s + 1e-6), nz = Math.floor(spanZ / s + 1e-6);
+  const out = [];
+  for (let k = 0; k <= nz; k++)
+    for (let i = 0; i <= nx; i++)
+      if ((i + k) % 2 === 0)
+        out.push({x: inset + i * spanX / nx, z: inset + k * spanZ / nz, r: 0});
+  return out;
+}
+
+function settings() {
+  const fit = (+$("spacing").value - GAP) / 2;
+  const max = Math.min($("rmax").value / 1000, fit);
+  const min = Math.min($("rmin").value / 1000, max);
+  return {fit, min, max};
+}
+
+let gridKey = "";
+function update(dt) {
+  const {min, max} = settings(), spacing = +$("spacing").value;
+  const key = spacing + "/" + max;
+  if (key !== gridKey) {
+    const old = holes.length ? holes[0].r : 0;
+    holes = makeGrid(spacing, max);
+    holes.forEach(h => h.r = old);
+    gridKey = key;
+  }
+  // step 6 tours the point from the bottom, past the middle, to the top
+  if (step === 5 && playing && !dragging) {
+    const t = Math.min(time / DURATION[5], 1);
+    point = {x: 6 + 3 * Math.sin(t * Math.PI * 2), z: 2 + 20 * (0.5 - 0.5 * Math.cos(t * Math.PI))};
+  }
+  const d = holes.map(h => Math.hypot(h.x - point.x, h.z - point.z, OFFSET));
+  const near = Math.min(...d), far = Math.max(...d);
+  const ease = still ? 1 : 1 - Math.exp(-dt * 9);
+  holes.forEach((h, n) => {
+    let t = (d[n] - near) / (far - near || 1);
+    if (!$("invert").checked) t = 1 - t;
+    let target = 0;
+    if (step === 3) target = (min + max) / 2;
+    if (step >= 4) target = min + (max - min) * t;
+    h.r += (target - h.r) * ease;
+  });
+}
+
+function draw() {
+  const dpr = window.devicePixelRatio || 1;
+  const cw = canvas.clientWidth, ch = canvas.clientHeight;
+  if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+    canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cw, ch);
+  const css = getComputedStyle(document.documentElement);
+  const scale = Math.min((cw - 24) / W, (ch - 24) / H);
+  view = {scale, left: (cw - W * scale) / 2, top: (ch - H * scale) / 2};
+  const X = x => view.left + x * scale, Y = z => view.top + (H - z) * scale;
+  const circle = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); };
+
+  const rise = step === 0 && !still ? Math.min(time / 1.2, 1) : 1;
+  const wall = ctx.createLinearGradient(view.left, 0, view.left + W * scale, 0);
+  wall.addColorStop(0, "#d92a30"); wall.addColorStop(1, "#8f111f");
+  ctx.fillStyle = wall;
+  ctx.fillRect(X(0), Y(H * rise), W * scale, H * rise * scale);
+
+  if (step === 1 || step === 2) {
+    ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    ctx.strokeRect(X(FRAME), Y(H - FRAME), (W - 2 * FRAME) * scale, (H - 2 * FRAME) * scale);
+    ctx.setLineDash([]);
+  }
+  if (step === 2) {
+    const shown = still ? holes.length : Math.floor(holes.length * Math.min(time / 2.8, 1));
+    ctx.fillStyle = "#fff";
+    for (let n = 0; n < shown; n++) { circle(X(holes[n].x), Y(holes[n].z), 2); ctx.fill(); }
+  }
+  const sky = css.getPropertyValue("--sky");
+  for (const h of holes) {
+    const r = h.r * scale;
+    if (r < 0.4) continue;
+    ctx.save();
+    circle(X(h.x), Y(h.z), r); ctx.fillStyle = "#5c0a12"; ctx.fill(); ctx.clip();
+    circle(X(h.x) + 0.15 * scale, Y(h.z) - 0.04 * scale, r); ctx.fillStyle = sky; ctx.fill();   // wall depth
+    ctx.restore();
+  }
+  if (step >= 4) {
+    const x = X(point.x), y = Y(point.z);
+    circle(x, y, 17); ctx.fillStyle = "rgba(20,40,90,.25)"; ctx.fill();
+    circle(x, y, 8); ctx.fillStyle = "#1f5fe0"; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "#fff"; ctx.stroke();
+  }
+}
+
+function show(n) {
+  step = Math.max(0, Math.min(STEPS.length - 1, n)); time = 0;
+  $("count").textContent = "Step " + (step + 1) + " of " + STEPS.length;
+  $("title").textContent = STEPS[step][0];
+  $("text").textContent = STEPS[step][1];
+  [...$("dots").children].forEach((b, i) => b.classList.toggle("on", i <= step));
+  if (step === STEPS.length - 1) playing = false;
+  label();
+}
+function label() {
+  $("play").textContent = step === STEPS.length - 1 ? "Replay" : playing ? "Pause" : "Play";
+}
+function readouts() {
+  document.querySelectorAll("input[type=range]").forEach(i =>
+    i.nextElementSibling.textContent = i.id === "spacing" ? (+i.value).toFixed(2) + " m" : i.value + " mm");
+  const {fit} = settings();
+  $("note").textContent = $("rmax").value / 1000 > fit
+    ? "At this spacing, openings stop at " + Math.round(fit * 1000) + " mm so they never touch." : "";
+}
+function explore() {           // any hands-on change jumps to the last step
+  if (step !== STEPS.length - 1) show(STEPS.length - 1);
+}
+
+function movePoint(event) {
+  const box = canvas.getBoundingClientRect();
+  point = {
+    x: Math.max(0, Math.min(W, (event.clientX - box.left - view.left) / view.scale)),
+    z: Math.max(0, Math.min(H, H - (event.clientY - box.top - view.top) / view.scale))
+  };
+}
+canvas.addEventListener("pointerdown", e => { explore(); dragging = true; canvas.setPointerCapture(e.pointerId); movePoint(e); });
+canvas.addEventListener("pointermove", e => dragging && movePoint(e));
+canvas.addEventListener("pointerup", () => dragging = false);
+canvas.addEventListener("pointercancel", () => dragging = false);
+canvas.addEventListener("keydown", e => {
+  const move = {ArrowLeft: [-0.5, 0], ArrowRight: [0.5, 0], ArrowUp: [0, 0.5], ArrowDown: [0, -0.5]}[e.key];
+  if (!move) return;
+  e.preventDefault(); explore();
+  point = {x: Math.max(0, Math.min(W, point.x + move[0])), z: Math.max(0, Math.min(H, point.z + move[1]))};
+});
+document.querySelectorAll("input").forEach(i => i.addEventListener("input", () => {
+  if (i.id === "rmin" && +i.value > +$("rmax").value) $("rmax").value = i.value;
+  if (i.id === "rmax" && +i.value < +$("rmin").value) $("rmin").value = i.value;
+  explore(); readouts();
+}));
+STEPS.forEach((s, i) => {
+  const b = document.createElement("button");
+  b.setAttribute("aria-label", "Step " + (i + 1) + ": " + s[0]);
+  b.onclick = () => { playing = false; show(i); };
+  $("dots").append(b);
+});
+$("prev").onclick = () => { playing = false; show(step - 1); };
+$("next").onclick = () => { playing = false; show(step + 1); };
+$("play").onclick = () => {
+  if (step === STEPS.length - 1) { playing = true; show(0); }
+  else { playing = !playing; label(); }
+};
+
+function start(saved) {
+  if (saved.values) {
+    for (const [id, v] of Object.entries(saved.values)) $(id).value = v;
+    $("invert").checked = saved.invert;
+    point = saved.point; playing = false;
+  }
+  const fromHash = /^#step-(\d)$/.exec(location.hash);
+  if (fromHash) playing = false;
+  show(fromHash ? fromHash[1] - 1 : saved.step || 0);
+  readouts();
+  if (fromHash) { time = 99; for (let i = 0; i < 40; i++) update(0.1); }
+  let last = performance.now();
+  (function frame(now) {
+    const dt = Math.min(Math.max((now - last) / 1000, 0), 0.05); last = now;
+    if (playing && step < STEPS.length - 1) {
+      time += dt;
+      if (time > DURATION[step]) show(step + 1);
+    } else if (step < 3) time += dt;
+    update(dt); draw();
+    requestAnimationFrame(frame);
+  })(last);
+  draw();
+}
+window.claude?.hot?.snapshot(() => ({
+  step, point, invert: $("invert").checked,
+  values: {rmin: $("rmin").value, rmax: $("rmax").value, spacing: $("spacing").value}
+}));
+window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>

@@ -36,3 +36,7 @@ In a millimetre document, the default sizes in 01 and 02 give a 12 x 9 **mm** fa
 
 - **Moving the attractor (04):** if the pattern does not update, or lags one move behind, press **F5** in Grasshopper.
 - **Panels not previewing:** in Rhino 8.1 the scripts need the component's `MarshalGuids` setting off. The included code and definitions handle this.
+
+## Presentation
+
+[05_Presentation/index.html](05_Presentation/index.html) is an animated, interactive explanation of the gradient wall for clients. Download it and open it in a web browser.
