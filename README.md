@@ -49,7 +49,3 @@ In a millimetre document, the default sizes in 01 and 02 give a 12 x 9 **mm** fa
 - `ManualSun` switches to the draggable `Sun` point. Press F5 if it does not update.
 - `Latitude` defaults to 28.6 degrees north. Rhino +Y is north.
 - Shading from neighbouring buildings and reflected or diffuse light are not included.
-
-## Sitting wave railing
-
-[07_SittingWaveRailing/index.html](07_SittingWaveRailing/index.html) is an interactive 3D page for clients: a 45 m bench with a waving handrail. Orbit and zoom, adjust seat and handrail sizes, or play the wave. The number of uprights is set automatically so that no gap between them exceeds 100 mm (adjustable from 60 to 100 mm). It needs an internet connection to load three.js.
