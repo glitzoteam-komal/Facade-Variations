@@ -40,3 +40,12 @@ In a millimetre document, the default sizes in 01 and 02 give a 12 x 9 **mm** fa
 ## Presentation
 
 [05_Presentation/index.html](05_Presentation/index.html) is an animated, interactive explanation of the gradient wall for clients. Download it and open it in a web browser.
+
+## Solar tower
+
+[06_SolarTower](06_SolarTower/) is a 24 x 24 x 84 m tower with four perforated faces. The more direct clear-sky sun a face receives, the smaller its openings (radius 0.75 to 1.5 m). Open `solar_tower.3dm` first, then `solar_tower.gh`.
+
+- `Month` 0 adds up the whole year; 1 to 12 uses the 21st of that month.
+- `ManualSun` switches to the draggable `Sun` point. Press F5 if it does not update.
+- `Latitude` defaults to 28.6 degrees north. Rhino +Y is north.
+- Shading from neighbouring buildings and reflected or diffuse light are not included.
