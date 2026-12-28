@@ -1,0 +1,4 @@
+# Rhino backup and lock files
+*.3dmbak
+*.3dm.rhl
+*.rhl
