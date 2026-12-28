@@ -14,7 +14,7 @@ VALUES = dict(SeatWidth=550, PlanterDia=700, BackHeight=750,
               Length=3200, SlatThk=18, Gap=18)
 
 LAYERS = (("Slats", (196, 145, 92)), ("Liner", (235, 225, 205)),
-          ("Leg", (240, 240, 240)), ("Planting", (90, 140, 60)),
+          ("Leg", (240, 240, 240)), ("Grass", (90, 140, 60)), ("Trunk", (110, 75, 50)),
           ("CutSheets", (40, 40, 40)))
 
 

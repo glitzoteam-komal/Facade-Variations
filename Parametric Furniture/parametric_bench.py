@@ -19,7 +19,7 @@ Outputs
     Slats         one closed solid per slat, tip to pod
     Liner         planter liner and raised rim
     Leg           angled support leg and spine beam
-    Planting      grass and tree trunk, for context only
+    Grass, Trunk  planting, for context only
     CutSheets     slat outlines laid flat on 2440 x 1220 sheets
     Report        summary
 """
@@ -117,7 +117,28 @@ def bezier(points, n=18):
     return out
 
 
-def section(p, x):
+def spine(p):
+    """Support beam: start, end and width. It runs 60 mm into the pod."""
+    start = 0.14 * p["cx"] + 180
+    end = max(p["cx"] - p["R"] + 60, start + 200)
+    return start, end, 0.4 * p["W"]
+
+
+def simplify(points, tolerance=0.25):
+    """Drop points that lie within `tolerance` of the outline without them."""
+    if len(points) < 3:
+        return points
+    (ax, ay), (bx, by) = points[0], points[-1]
+    length = math.hypot(bx - ax, by - ay) or 1.0
+    far, index = max((abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / length, i)
+                     for i, (x, y) in enumerate(points[1:-1], 1))
+    if far <= tolerance:
+        return [points[0], points[-1]]
+    return (simplify(points[:index + 1], tolerance)[:-1]
+            + simplify(points[index:], tolerance))
+
+
+def section(p, x, thickness):
     """Closed (y, z) outline of the slat at station x, or None if too small."""
     h = half_width(p, x)
     if h < 40:
@@ -139,8 +160,16 @@ def section(p, x):
 
     # 1. underside, front to back
     n = 48
-    pts = [(y, underside(p, x, y)) for y in
-           [-h + edge + (2 * h - 2 * edge) * i / n for i in range(n + 1)]]
+    ys = [-h + edge + (2 * h - 2 * edge) * i / n for i in range(n + 1)]
+    # Where the slat sits on the support beam, notch it so the two do not clash.
+    start, end, width = spine(p)
+    top = SEAT_H - ARM_T
+    half = width / 2
+    seated = x + thickness / 2 > start and x - thickness / 2 < end and half < h - edge
+    if seated:
+        ys = sorted(ys + [-half - 0.6, -half, half, half + 0.6])
+    pts = [(y, max(underside(p, x, y), top) if seated and abs(y) <= half
+            else underside(p, x, y)) for y in ys]
     # 2. back face, bottom to crest
     back = bezier([(y_rear, z_top),
                    (y_rear + (1 - blend) * edge,
@@ -156,8 +185,9 @@ def section(p, x):
     pts += bezier([(y_front, z_top), (y_seat + root, SEAT_H), (y_seat, SEAT_H)], 28)
     # 5. planter opening
     dx = x - p["cx"]
-    if abs(dx) < p["notch"]:
-        c = math.sqrt(p["notch"] ** 2 - dx ** 2)
+    nearest = max(abs(dx) - thickness / 2, 0.0)     # widest chord in the plate
+    if nearest < p["notch"]:
+        c = math.sqrt(p["notch"] ** 2 - nearest ** 2)
         if c > 10:
             floor = SEAT_H - PLANTER_DEPTH
             pts += [(c, SEAT_H), (c, floor), (-c, floor), (-c, SEAT_H)]
@@ -171,7 +201,10 @@ def section(p, x):
             clean.append(q)
     if math.dist(clean[0], clean[-1]) <= 0.5:
         clean.pop()
-    return clean
+    # A closed loop is simplified as two open halves, split at the farthest point.
+    far = max(range(len(clean)), key=lambda i: math.dist(clean[i], clean[0]))
+    return (simplify(clean[:far + 1])[:-1]
+            + simplify(clean[far:] + [clean[0]])[:-1])
 
 
 def stations(length, thickness, gap):
@@ -216,10 +249,7 @@ def liner_solid(p):
 def leg_solid(p):
     """Spine beam under the seat with a strut kicked out towards the tip."""
     top = SEAT_H - ARM_T
-    xa = 0.14 * p["cx"] + 180
-    xb = p["cx"] - p["R"] - 40
-    xb = max(xb, xa + 200)
-    width = 0.4 * p["W"]
+    xa, xb, width = spine(p)
     outline = [(xa, top), (xb, top), (xb, top - 50), (xa + 140, top - 50),
                (xa - 130, 0), (xa - 270, 0)]
     curve = closed_polyline([rg.Point3d(x, -width / 2, z) for x, z in outline])
@@ -233,7 +263,7 @@ def planting_solids(p):
     top = rg.Point3d(p["cx"], 0, SEAT_H - 10)
     trunk = rg.Cylinder(rg.Circle(rg.Plane(top, rg.Vector3d.ZAxis), 35),
                         1900).ToBrep(True, True)
-    return [grass, trunk]
+    return grass, trunk
 
 
 # --- Flat cut layout ----------------------------------------------------------
@@ -305,7 +335,7 @@ def build(SeatWidth, PlanterDia, BackHeight, Length, SlatThk, Gap):
     p = layout(SeatWidth, PlanterDia, BackHeight, Length)
     outlines, slats = [], []
     for x in stations(Length, SlatThk, Gap):
-        outline = section(p, x)
+        outline = section(p, x, SlatThk)
         if outline is None:
             continue
         outlines.append(outline)
@@ -333,8 +363,9 @@ def build(SeatWidth, PlanterDia, BackHeight, Length, SlatThk, Gap):
         report.append("Too large for one sheet, split these slats: "
                       + ", ".join(str(n) for n in sorted(oversize)))
 
+    grass, trunk = planting_solids(p)
     return dict(Slats=slats, Liner=liner_solid(p), Leg=leg_solid(p),
-                Planting=planting_solids(p), CutSheets=cut,
+                Grass=grass, Trunk=trunk, CutSheets=cut,
                 Report="\n".join(report), outlines=outlines, parts=parts,
                 sheets=sheets, oversize=oversize, params=p)
 
@@ -355,15 +386,16 @@ if "SeatWidth" in globals():
 
     scale = rg.Transform.Scale(rg.Point3d.Origin, Rhino.RhinoMath.UnitScale(
         Rhino.UnitSystem.Millimeters, Rhino.RhinoDoc.ActiveDoc.ModelUnitSystem))
-    for key in ("Slats", "Planting", "CutSheets"):
+    for key in ("Slats", "CutSheets"):
         for item in result[key]:
             item.Transform(scale)
-    for key in ("Liner", "Leg"):
+    for key in ("Liner", "Leg", "Grass", "Trunk"):
         result[key].Transform(scale)
 
     Slats = result["Slats"]
     Liner = result["Liner"]
     Leg = result["Leg"]
-    Planting = result["Planting"]
+    Grass = result["Grass"]
+    Trunk = result["Trunk"]
     CutSheets = result["CutSheets"]
     Report = result["Report"]
