@@ -1,3 +1,4 @@
+<img width="1280" height="720" alt="Gc1Pwh0ScyENABuHhg31mh_oXyE26BVEMJimGStwJ8FdAySi52WzAt4MXgA9kB2VOoThwLxuvKR5oEr5PcsRWo6d5KYAmuF8mpbLNFDHjI0ejezX4VuGynEiQqVZN7LxRyxwr_wdblamqGOtdrtPKW29mOLsjhw_FJWAQbbnxCqJjnjRJ5Gok4JWYe_91FEQ" src="https://github.com/user-attachments/assets/c8abe03c-ec65-47b5-a9d5-f4f31eefe587" />
 # Facade Variations
 
 Parametric facade studies for **Rhino 8** and **Grasshopper**, scripted in **Python 3**. Each folder is a separate step, with a Grasshopper definition (`.gh`) and the source of its script component (`.py`).
